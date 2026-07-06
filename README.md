@@ -16,6 +16,8 @@ A custom Home Assistant integration that monitors your Claude (Anthropic) subscr
 - **Extra Usage** - Extra usage utilization (%)
 - **Extra Usage Credits** - Credits consumed this month
 - **Extra Usage Limit** - Monthly credit limit
+- **Polling Mode** - Current polling profile (`fixed`, `normal`, `active`, `urgent`, or `idle`)
+- **Polling Interval** - Current polling interval in seconds
 
 ## Installation
 
@@ -44,7 +46,15 @@ The integration uses Anthropic's OAuth flow:
 
 ## Options
 
-- **Update interval** - How often to poll the usage API (default: 300 seconds, min: 60, max: 3600).
+- **Adaptive polling** - Automatically changes the polling interval based on recent usage. Enabled by default.
+- **Fixed update interval** - How often to poll the usage API when adaptive polling is disabled (default: 300 seconds, min: 60, max: 3600).
+
+Adaptive polling uses these profiles:
+
+- **urgent** - 60 seconds when session usage is at least 90%, weekly/extra usage is near its limit, or session usage jumps by at least 5 percentage points.
+- **active** - 300 seconds when usage increased since the previous poll.
+- **normal** - 400 seconds when usage data exists but has not changed enough to speed up.
+- **idle** - 600 seconds after repeated unchanged polls.
 
 ## Dashboard
 
@@ -60,7 +70,7 @@ Alternatively, you can manually add the cards to any existing dashboard by refer
 
 ## Rate Limit
 
-I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai.  I recommend keeping the polling frequency at 300 :)
+I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing.
 
 ## Development
 

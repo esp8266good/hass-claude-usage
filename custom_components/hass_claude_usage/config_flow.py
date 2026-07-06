@@ -28,10 +28,12 @@ from .const import (
     CONF_ACCOUNT_EMAIL,
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NAME,
+    CONF_ADAPTIVE_POLLING,
     CONF_EXPIRES_AT,
     CONF_REFRESH_TOKEN,
     CONF_SUBSCRIPTION_LEVEL,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_ADAPTIVE_POLLING,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     OAUTH_AUTHORIZE_URL,
@@ -120,6 +122,7 @@ class ClaudeUsageConfigFlow(ConfigFlow, domain=DOMAIN):
                             CONF_SUBSCRIPTION_LEVEL: subscription_level,
                         },
                         options={
+                            CONF_ADAPTIVE_POLLING: DEFAULT_ADAPTIVE_POLLING,
                             CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
                         },
                     )
@@ -325,11 +328,17 @@ class ClaudeUsageOptionsFlow(OptionsFlow):
         current_interval = self.config_entry.options.get(
             CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
         )
+        current_adaptive_polling = self.config_entry.options.get(
+            CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING
+        )
 
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Required(
+                        CONF_ADAPTIVE_POLLING, default=current_adaptive_polling
+                    ): bool,
                     vol.Required(CONF_UPDATE_INTERVAL, default=current_interval): vol.All(
                         int, vol.Range(min=60, max=3600)
                     ),

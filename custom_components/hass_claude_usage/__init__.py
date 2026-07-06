@@ -15,13 +15,16 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .adaptive_polling import NORMAL_INTERVAL, choose_polling_profile
 from .const import (
     API_BETA_HEADER,
     CONF_ACCESS_TOKEN,
     CONF_ACCOUNT_ID,
+    CONF_ADAPTIVE_POLLING,
     CONF_EXPIRES_AT,
     CONF_REFRESH_TOKEN,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_ADAPTIVE_POLLING,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     OAUTH_CLIENT_ID,
@@ -168,7 +171,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClaudeUsageConfigEntry)
 async def _async_update_listener(hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> None:
     """Handle options update."""
     coordinator: ClaudeUsageCoordinator = entry.runtime_data
-    interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
+    if entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
+        interval = NORMAL_INTERVAL
+    else:
+        interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
     coordinator.update_interval = timedelta(seconds=interval)
 
 
@@ -179,7 +185,10 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> None:
         """Initialize the coordinator."""
-        interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
+        if entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
+            interval = NORMAL_INTERVAL
+        else:
+            interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
         super().__init__(
             hass,
             _LOGGER,
@@ -188,6 +197,8 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry=entry,
             always_update=False,
         )
+        self._previous_usage_data: dict[str, Any] | None = None
+        self._idle_streak = 0
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
@@ -211,7 +222,30 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Error fetching usage data: {err}") from err
 
-        return _parse_usage(raw)
+        data = _parse_usage(raw)
+        self._update_polling_interval(data)
+        return data
+
+    def _update_polling_interval(self, data: dict[str, Any]) -> None:
+        """Update the coordinator interval and expose the current polling state."""
+        if not self.config_entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
+            interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
+            self.update_interval = timedelta(seconds=interval)
+            data["polling_mode"] = "fixed"
+            data["polling_interval"] = interval
+            return
+
+        usage_data = dict(data)
+        decision = choose_polling_profile(
+            usage_data,
+            self._previous_usage_data,
+            self._idle_streak,
+        )
+        self._previous_usage_data = usage_data
+        self._idle_streak = decision.idle_streak
+        self.update_interval = timedelta(seconds=decision.interval_seconds)
+        data["polling_mode"] = decision.profile.value
+        data["polling_interval"] = decision.interval_seconds
 
     async def _ensure_valid_token(self) -> None:
         """Refresh the access token if expired."""

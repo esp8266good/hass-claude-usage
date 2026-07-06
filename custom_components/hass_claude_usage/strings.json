@@ -30,9 +30,10 @@
     "step": {
       "init": {
         "title": "Claude Usage Options",
-        "description": "Configure polling interval. Note: the usage API has rate limits, so avoid setting this too low.",
+        "description": "Configure polling. Adaptive polling slows down when usage is idle and speeds up when usage changes or approaches a limit.",
         "data": {
-          "update_interval": "Update interval (seconds)"
+          "adaptive_polling": "Adaptive polling",
+          "update_interval": "Fixed update interval (seconds)"
         }
       }
     }
