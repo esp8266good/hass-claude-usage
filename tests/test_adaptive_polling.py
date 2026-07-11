@@ -72,12 +72,12 @@ class AdaptivePollingTest(unittest.TestCase):
             previous,
             idle_streak=0,
             previous_profile=PollingProfile.URGENT,
-            urgent_idle_streak=3,
+            urgent_poll_count=3,
         )
 
         self.assertEqual(result.profile, PollingProfile.URGENT)
         self.assertEqual(result.interval_seconds, 60)
-        self.assertEqual(result.urgent_idle_streak, 4)
+        self.assertEqual(result.urgent_poll_count, 4)
 
     def test_previous_urgent_profile_returns_to_normal_after_five_unchanged_polls(self) -> None:
         previous = {"session_usage_percent": 50.0, "week_usage_percent": 50.0}
@@ -88,12 +88,12 @@ class AdaptivePollingTest(unittest.TestCase):
             previous,
             idle_streak=0,
             previous_profile=PollingProfile.URGENT,
-            urgent_idle_streak=4,
+            urgent_poll_count=5,
         )
 
         self.assertEqual(result.profile, PollingProfile.NORMAL)
         self.assertEqual(result.interval_seconds, 400)
-        self.assertEqual(result.urgent_idle_streak, 0)
+        self.assertEqual(result.urgent_poll_count, 0)
 
     def test_urgent_profile_exits_after_five_unchanged_high_usage_polls(self) -> None:
         usage = {"session_usage_percent": 91.0, "week_usage_percent": 50.0}
@@ -101,23 +101,25 @@ class AdaptivePollingTest(unittest.TestCase):
 
         self.assertEqual(decision.profile, PollingProfile.URGENT)
 
-        for expected_streak in range(1, 5):
+        self.assertEqual(decision.urgent_poll_count, 1)
+
+        for expected_count in range(2, 6):
             decision = choose_polling_profile(
                 usage,
                 usage,
                 decision.idle_streak,
                 decision.profile,
-                decision.urgent_idle_streak,
+                decision.urgent_poll_count,
             )
             self.assertEqual(decision.profile, PollingProfile.URGENT)
-            self.assertEqual(decision.urgent_idle_streak, expected_streak)
+            self.assertEqual(decision.urgent_poll_count, expected_count)
 
         decision = choose_polling_profile(
             usage,
             usage,
             decision.idle_streak,
             decision.profile,
-            decision.urgent_idle_streak,
+            decision.urgent_poll_count,
         )
         self.assertEqual(decision.profile, PollingProfile.NORMAL)
         self.assertEqual(decision.interval_seconds, 400)
@@ -127,24 +129,37 @@ class AdaptivePollingTest(unittest.TestCase):
             usage,
             decision.idle_streak,
             decision.profile,
-            decision.urgent_idle_streak,
+            decision.urgent_poll_count,
         )
         self.assertEqual(decision.profile, PollingProfile.NORMAL)
 
-    def test_growth_resets_urgent_unchanged_counter(self) -> None:
+    def test_growth_cannot_extend_urgent_beyond_five_polls(self) -> None:
         previous = {"session_usage_percent": 91.0}
-        current = {"session_usage_percent": 92.0}
+        current = {"session_usage_percent": 97.0}
 
         result = choose_polling_profile(
             current,
             previous,
             idle_streak=0,
             previous_profile=PollingProfile.URGENT,
-            urgent_idle_streak=4,
+            urgent_poll_count=5,
+        )
+
+        self.assertEqual(result.profile, PollingProfile.ACTIVE)
+        self.assertEqual(result.interval_seconds, 300)
+        self.assertEqual(result.urgent_poll_count, 0)
+
+    def test_growth_stays_urgent_before_five_poll_limit(self) -> None:
+        result = choose_polling_profile(
+            {"session_usage_percent": 92.0},
+            {"session_usage_percent": 91.0},
+            idle_streak=0,
+            previous_profile=PollingProfile.URGENT,
+            urgent_poll_count=3,
         )
 
         self.assertEqual(result.profile, PollingProfile.URGENT)
-        self.assertEqual(result.urgent_idle_streak, 0)
+        self.assertEqual(result.urgent_poll_count, 4)
 
     def test_high_usage_does_not_reenter_urgent_without_a_new_threshold_crossing(self) -> None:
         usage = {"session_usage_percent": 91.0}
@@ -158,11 +173,11 @@ class AdaptivePollingTest(unittest.TestCase):
 
         self.assertEqual(result.profile, PollingProfile.NORMAL)
 
-    def test_rate_limit_uses_at_least_idle_interval(self) -> None:
-        self.assertEqual(rate_limit_interval(None), 600)
-        self.assertEqual(rate_limit_interval("120"), 600)
-        self.assertEqual(rate_limit_interval("900"), 900)
-        self.assertEqual(rate_limit_interval("invalid"), 600)
+    def test_rate_limit_uses_at_least_one_hour(self) -> None:
+        self.assertEqual(rate_limit_interval(None), 3600)
+        self.assertEqual(rate_limit_interval("120"), 3600)
+        self.assertEqual(rate_limit_interval("900"), 3600)
+        self.assertEqual(rate_limit_interval("invalid"), 3600)
 
     def test_rate_limit_respects_longer_retry_after(self) -> None:
         self.assertEqual(rate_limit_interval("14400"), 14400)

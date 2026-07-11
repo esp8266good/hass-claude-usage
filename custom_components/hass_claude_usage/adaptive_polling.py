@@ -23,7 +23,7 @@ class PollingDecision:
     profile: PollingProfile
     interval_seconds: int
     idle_streak: int
-    urgent_idle_streak: int = 0
+    urgent_poll_count: int = 0
 
 
 USAGE_KEYS = (
@@ -46,7 +46,14 @@ ACTIVE_INTERVAL = 300
 NORMAL_INTERVAL = 400
 IDLE_INTERVAL = 600
 IDLE_STREAK_THRESHOLD = 6
-URGENT_IDLE_STREAK_THRESHOLD = 5
+URGENT_POLL_LIMIT = 5
+RATE_LIMIT_DEFAULT_INTERVAL = 3600
+
+MANUAL_INTERVALS = {
+    PollingProfile.ACTIVE.value: ACTIVE_INTERVAL,
+    PollingProfile.NORMAL.value: NORMAL_INTERVAL,
+    PollingProfile.IDLE.value: IDLE_INTERVAL,
+}
 
 
 def choose_polling_profile(
@@ -54,24 +61,24 @@ def choose_polling_profile(
     previous: dict[str, Any] | None,
     idle_streak: int,
     previous_profile: PollingProfile | None = None,
-    urgent_idle_streak: int = 0,
+    urgent_poll_count: int = 0,
 ) -> PollingDecision:
     """Choose the next polling profile from usage deltas and current values."""
     has_growth = _has_usage_growth(current, previous)
-    if _crossed_urgent_threshold(current, previous) or _has_large_growth(current, previous):
-        return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0)
-
     if previous_profile == PollingProfile.URGENT:
-        if has_growth:
-            return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0)
-        next_urgent_idle_streak = urgent_idle_streak + 1
-        if next_urgent_idle_streak < URGENT_IDLE_STREAK_THRESHOLD:
+        next_urgent_poll_count = urgent_poll_count + 1
+        if next_urgent_poll_count <= URGENT_POLL_LIMIT:
             return PollingDecision(
                 PollingProfile.URGENT,
                 URGENT_INTERVAL,
                 0,
-                next_urgent_idle_streak,
+                next_urgent_poll_count,
             )
+
+    elif _crossed_urgent_threshold(current, previous) or _has_large_growth(
+        current, previous
+    ):
+        return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0, 1)
 
     if has_growth:
         return PollingDecision(PollingProfile.ACTIVE, ACTIVE_INTERVAL, 0)
@@ -89,7 +96,7 @@ def rate_limit_interval(retry_after: str | None) -> int:
         requested_interval = int(retry_after) if retry_after is not None else 0
     except ValueError:
         requested_interval = 0
-    return max(requested_interval, IDLE_INTERVAL)
+    return max(requested_interval, RATE_LIMIT_DEFAULT_INTERVAL)
 
 
 def _crossed_urgent_threshold(

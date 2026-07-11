@@ -17,6 +17,7 @@ from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .adaptive_polling import (
+    MANUAL_INTERVALS,
     NORMAL_INTERVAL,
     PollingProfile,
     choose_polling_profile,
@@ -28,9 +29,12 @@ from .const import (
     CONF_ACCOUNT_ID,
     CONF_ADAPTIVE_POLLING,
     CONF_EXPIRES_AT,
+    CONF_POLLING_MODE,
+    CONF_RATE_LIMITED_UNTIL,
     CONF_REFRESH_TOKEN,
     CONF_UPDATE_INTERVAL,
     DEFAULT_ADAPTIVE_POLLING,
+    DEFAULT_POLLING_MODE,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     OAUTH_CLIENT_ID,
@@ -41,7 +45,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON]
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.SELECT]
 
 type ClaudeUsageConfigEntry = ConfigEntry[ClaudeUsageCoordinator]
 
@@ -177,6 +181,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClaudeUsageConfigEntry)
 async def _async_update_listener(hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> None:
     """Handle options update."""
     coordinator: ClaudeUsageCoordinator = entry.runtime_data
+    coordinator.set_manual_polling_mode(
+        entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE)
+    )
+    if coordinator.manual_polling_mode != DEFAULT_POLLING_MODE:
+        return
     if entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
         interval = NORMAL_INTERVAL
     else:
@@ -206,14 +215,39 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._previous_usage_data: dict[str, Any] | None = None
         self._idle_streak = 0
         self._polling_profile: PollingProfile | None = None
-        self._urgent_idle_streak = 0
-        self._rate_limited_until = 0.0
+        self._urgent_poll_count = 0
+        self._rate_limited_until = entry.data.get(CONF_RATE_LIMITED_UNTIL, 0.0)
+        self._manual_polling_mode = entry.options.get(
+            CONF_POLLING_MODE, DEFAULT_POLLING_MODE
+        )
+
+    @property
+    def manual_polling_mode(self) -> str:
+        """Return the selected manual polling override."""
+        return self._manual_polling_mode
+
+    def set_manual_polling_mode(self, mode: str) -> None:
+        """Apply a persisted manual polling override without fetching data."""
+        if mode != DEFAULT_POLLING_MODE and mode not in MANUAL_INTERVALS:
+            mode = DEFAULT_POLLING_MODE
+        self._manual_polling_mode = mode
+        if mode in MANUAL_INTERVALS:
+            self.update_interval = timedelta(seconds=MANUAL_INTERVALS[mode])
+        elif self.config_entry.options.get(
+            CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING
+        ):
+            self.update_interval = timedelta(seconds=NORMAL_INTERVAL)
+        else:
+            interval = self.config_entry.options.get(
+                CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+            )
+            self.update_interval = timedelta(seconds=interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
         await self._ensure_valid_token()
 
-        rate_limit_remaining = math.ceil(self._rate_limited_until - time.monotonic())
+        rate_limit_remaining = math.ceil(self._rate_limited_until - time.time())
         if rate_limit_remaining > 0:
             self.update_interval = timedelta(seconds=rate_limit_remaining)
             raise UpdateFailed(
@@ -235,7 +269,14 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise ConfigEntryAuthFailed("Authentication failed - token may be invalid")
             if resp.status == 429:
                 interval = rate_limit_interval(resp.headers.get("Retry-After"))
-                self._rate_limited_until = time.monotonic() + interval
+                self._rate_limited_until = time.time() + interval
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    data={
+                        **self.config_entry.data,
+                        CONF_RATE_LIMITED_UNTIL: self._rate_limited_until,
+                    },
+                )
                 self.update_interval = timedelta(seconds=interval)
                 raise UpdateFailed(
                     f"Usage API rate limited; retrying no sooner than {interval} seconds"
@@ -251,6 +292,13 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _update_polling_interval(self, data: dict[str, Any]) -> None:
         """Update the coordinator interval and expose the current polling state."""
+        if self._manual_polling_mode in MANUAL_INTERVALS:
+            interval = MANUAL_INTERVALS[self._manual_polling_mode]
+            self.update_interval = timedelta(seconds=interval)
+            data["polling_mode"] = self._manual_polling_mode
+            data["polling_interval"] = interval
+            return
+
         if not self.config_entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
             interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
             self.update_interval = timedelta(seconds=interval)
@@ -264,12 +312,12 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_usage_data,
             self._idle_streak,
             self._polling_profile,
-            self._urgent_idle_streak,
+            self._urgent_poll_count,
         )
         self._previous_usage_data = usage_data
         self._idle_streak = decision.idle_streak
         self._polling_profile = decision.profile
-        self._urgent_idle_streak = decision.urgent_idle_streak
+        self._urgent_poll_count = decision.urgent_poll_count
         self.update_interval = timedelta(seconds=decision.interval_seconds)
         data["polling_mode"] = decision.profile.value
         data["polling_interval"] = decision.interval_seconds

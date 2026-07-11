@@ -52,6 +52,7 @@ The integration uses Anthropic's OAuth flow:
 
 - **Adaptive polling** - Automatically changes the polling interval based on recent usage. Enabled by default.
 - **Fixed update interval** - How often to poll the usage API when adaptive polling is disabled (default: 300 seconds, min: 60, max: 3600).
+- **Polling Speed select** - Immediately overrides adaptive polling with `active` (300 seconds), `normal` (400 seconds), or `idle` (600 seconds). Select `auto` to resume adaptive polling. The selection persists across restarts.
 
 Adaptive polling uses these profiles:
 
@@ -60,7 +61,7 @@ Adaptive polling uses these profiles:
 - **normal** - 400 seconds when usage data exists but has not changed enough to speed up.
 - **idle** - 600 seconds after repeated unchanged polls.
 
-After entering **urgent**, any usage growth restarts its unchanged counter. It returns to **normal** after five consecutive unchanged polls and does not re-enter **urgent** until usage crosses a threshold again or session usage jumps by at least 5 percentage points.
+Each automatic **urgent** burst is strictly limited to five polls, even when other usage values continue to grow. It then changes to **active** if usage is still growing or **normal** if usage is unchanged. A later threshold crossing or session jump can start a new urgent burst.
 
 ## Dashboard
 
@@ -76,7 +77,7 @@ Alternatively, you can manually add the cards to any existing dashboard by refer
 
 ## Rate Limit
 
-I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing. When the API returns HTTP 429, the integration stops API requests for at least 600 seconds and honors a longer numeric `Retry-After` value.
+I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing. When the API returns HTTP 429, the integration stops API requests for at least one hour, honors a longer numeric `Retry-After` value, and preserves the cooldown across Home Assistant restarts.
 
 ## Development
 

@@ -43,6 +43,17 @@
       "refresh_usage": {
         "name": "Refresh Usage"
       }
+    },
+    "select": {
+      "polling_speed": {
+        "name": "Polling Speed",
+        "state": {
+          "auto": "Auto",
+          "active": "Active (300 seconds)",
+          "normal": "Normal (400 seconds)",
+          "idle": "Idle (600 seconds)"
+        }
+      }
     }
   }
 }
