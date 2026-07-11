@@ -23,6 +23,7 @@ class PollingDecision:
     profile: PollingProfile
     interval_seconds: int
     idle_streak: int
+    urgent_idle_streak: int = 0
 
 
 USAGE_KEYS = (
@@ -45,12 +46,15 @@ ACTIVE_INTERVAL = 300
 NORMAL_INTERVAL = 400
 IDLE_INTERVAL = 600
 IDLE_STREAK_THRESHOLD = 6
+URGENT_IDLE_STREAK_THRESHOLD = 5
 
 
 def choose_polling_profile(
     current: dict[str, Any],
     previous: dict[str, Any] | None,
     idle_streak: int,
+    previous_profile: PollingProfile | None = None,
+    urgent_idle_streak: int = 0,
 ) -> PollingDecision:
     """Choose the next polling profile from usage deltas and current values."""
     if _has_urgent_usage(current) or _has_large_growth(current, previous):
@@ -58,6 +62,18 @@ def choose_polling_profile(
 
     if _has_usage_growth(current, previous):
         return PollingDecision(PollingProfile.ACTIVE, ACTIVE_INTERVAL, 0)
+
+    next_urgent_idle_streak = urgent_idle_streak + 1
+    if (
+        previous_profile == PollingProfile.URGENT
+        and next_urgent_idle_streak < URGENT_IDLE_STREAK_THRESHOLD
+    ):
+        return PollingDecision(
+            PollingProfile.URGENT,
+            URGENT_INTERVAL,
+            0,
+            next_urgent_idle_streak,
+        )
 
     next_idle_streak = idle_streak + 1
     if next_idle_streak >= IDLE_STREAK_THRESHOLD:

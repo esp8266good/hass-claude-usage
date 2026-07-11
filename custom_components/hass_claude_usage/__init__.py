@@ -15,7 +15,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .adaptive_polling import NORMAL_INTERVAL, choose_polling_profile
+from .adaptive_polling import NORMAL_INTERVAL, PollingProfile, choose_polling_profile
 from .const import (
     API_BETA_HEADER,
     CONF_ACCESS_TOKEN,
@@ -35,7 +35,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON]
 
 type ClaudeUsageConfigEntry = ConfigEntry[ClaudeUsageCoordinator]
 
@@ -199,6 +199,8 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._previous_usage_data: dict[str, Any] | None = None
         self._idle_streak = 0
+        self._polling_profile: PollingProfile | None = None
+        self._urgent_idle_streak = 0
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
@@ -240,9 +242,13 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             usage_data,
             self._previous_usage_data,
             self._idle_streak,
+            self._polling_profile,
+            self._urgent_idle_streak,
         )
         self._previous_usage_data = usage_data
         self._idle_streak = decision.idle_streak
+        self._polling_profile = decision.profile
+        self._urgent_idle_streak = decision.urgent_idle_streak
         self.update_interval = timedelta(seconds=decision.interval_seconds)
         data["polling_mode"] = decision.profile.value
         data["polling_interval"] = decision.interval_seconds

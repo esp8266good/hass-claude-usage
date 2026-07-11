@@ -19,6 +19,10 @@ A custom Home Assistant integration that monitors your Claude (Anthropic) subscr
 - **Polling Mode** - Current polling profile (`fixed`, `normal`, `active`, `urgent`, or `idle`)
 - **Polling Interval** - Current polling interval in seconds
 
+## Buttons
+
+- **Refresh Usage** - Manually request an immediate usage refresh.
+
 ## Installation
 
 ### HACS (recommended)
@@ -55,6 +59,8 @@ Adaptive polling uses these profiles:
 - **active** - 300 seconds when usage increased since the previous poll.
 - **normal** - 400 seconds when usage data exists but has not changed enough to speed up.
 - **idle** - 600 seconds after repeated unchanged polls.
+
+After entering **urgent**, adaptive polling stays urgent until five consecutive unchanged polls no longer meet the urgent criteria.
 
 ## Dashboard
 

@@ -37,5 +37,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "button": {
+      "refresh_usage": {
+        "name": "Refresh Usage"
+      }
+    }
   }
 }

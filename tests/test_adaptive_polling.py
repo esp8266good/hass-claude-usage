@@ -62,6 +62,38 @@ class AdaptivePollingTest(unittest.TestCase):
         self.assertEqual(result.interval_seconds, 60)
         self.assertEqual(result.idle_streak, 0)
 
+    def test_previous_urgent_profile_stays_urgent_until_five_unchanged_polls(self) -> None:
+        previous = {"session_usage_percent": 50.0, "week_usage_percent": 50.0}
+        current = {"session_usage_percent": 50.0, "week_usage_percent": 50.0}
+
+        result = choose_polling_profile(
+            current,
+            previous,
+            idle_streak=0,
+            previous_profile=PollingProfile.URGENT,
+            urgent_idle_streak=3,
+        )
+
+        self.assertEqual(result.profile, PollingProfile.URGENT)
+        self.assertEqual(result.interval_seconds, 60)
+        self.assertEqual(result.urgent_idle_streak, 4)
+
+    def test_previous_urgent_profile_returns_to_normal_after_five_unchanged_polls(self) -> None:
+        previous = {"session_usage_percent": 50.0, "week_usage_percent": 50.0}
+        current = {"session_usage_percent": 50.0, "week_usage_percent": 50.0}
+
+        result = choose_polling_profile(
+            current,
+            previous,
+            idle_streak=0,
+            previous_profile=PollingProfile.URGENT,
+            urgent_idle_streak=4,
+        )
+
+        self.assertEqual(result.profile, PollingProfile.NORMAL)
+        self.assertEqual(result.interval_seconds, 400)
+        self.assertEqual(result.urgent_idle_streak, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
