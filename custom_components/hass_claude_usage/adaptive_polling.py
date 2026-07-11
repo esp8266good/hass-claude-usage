@@ -57,23 +57,24 @@ def choose_polling_profile(
     urgent_idle_streak: int = 0,
 ) -> PollingDecision:
     """Choose the next polling profile from usage deltas and current values."""
-    if _has_urgent_usage(current) or _has_large_growth(current, previous):
+    has_growth = _has_usage_growth(current, previous)
+    if _crossed_urgent_threshold(current, previous) or _has_large_growth(current, previous):
         return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0)
 
-    if _has_usage_growth(current, previous):
-        return PollingDecision(PollingProfile.ACTIVE, ACTIVE_INTERVAL, 0)
+    if previous_profile == PollingProfile.URGENT:
+        if has_growth:
+            return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0)
+        next_urgent_idle_streak = urgent_idle_streak + 1
+        if next_urgent_idle_streak < URGENT_IDLE_STREAK_THRESHOLD:
+            return PollingDecision(
+                PollingProfile.URGENT,
+                URGENT_INTERVAL,
+                0,
+                next_urgent_idle_streak,
+            )
 
-    next_urgent_idle_streak = urgent_idle_streak + 1
-    if (
-        previous_profile == PollingProfile.URGENT
-        and next_urgent_idle_streak < URGENT_IDLE_STREAK_THRESHOLD
-    ):
-        return PollingDecision(
-            PollingProfile.URGENT,
-            URGENT_INTERVAL,
-            0,
-            next_urgent_idle_streak,
-        )
+    if has_growth:
+        return PollingDecision(PollingProfile.ACTIVE, ACTIVE_INTERVAL, 0)
 
     next_idle_streak = idle_streak + 1
     if next_idle_streak >= IDLE_STREAK_THRESHOLD:
@@ -82,13 +83,29 @@ def choose_polling_profile(
     return PollingDecision(PollingProfile.NORMAL, NORMAL_INTERVAL, next_idle_streak)
 
 
-def _has_urgent_usage(current: dict[str, Any]) -> bool:
-    """Return True when usage is close enough to a limit to poll quickly."""
-    return any(
-        _as_float(current.get(key)) is not None
-        and _as_float(current.get(key)) >= threshold
-        for key, threshold in URGENT_THRESHOLDS.items()
-    )
+def rate_limit_interval(retry_after: str | None) -> int:
+    """Return a conservative interval after an API rate-limit response."""
+    try:
+        requested_interval = int(retry_after) if retry_after is not None else 0
+    except ValueError:
+        requested_interval = 0
+    return max(requested_interval, IDLE_INTERVAL)
+
+
+def _crossed_urgent_threshold(
+    current: dict[str, Any], previous: dict[str, Any] | None
+) -> bool:
+    """Return True when an urgent threshold is newly reached."""
+    for key, threshold in URGENT_THRESHOLDS.items():
+        current_value = _as_float(current.get(key))
+        if current_value is None or current_value < threshold:
+            continue
+        if previous is None:
+            return True
+        previous_value = _as_float(previous.get(key))
+        if previous_value is None or previous_value < threshold:
+            return True
+    return False
 
 
 def _has_large_growth(current: dict[str, Any], previous: dict[str, Any] | None) -> bool:

@@ -55,12 +55,12 @@ The integration uses Anthropic's OAuth flow:
 
 Adaptive polling uses these profiles:
 
-- **urgent** - 60 seconds when session usage is at least 90%, weekly/extra usage is near its limit, or session usage jumps by at least 5 percentage points.
+- **urgent** - 60 seconds when usage newly crosses a near-limit threshold, or session usage jumps by at least 5 percentage points.
 - **active** - 300 seconds when usage increased since the previous poll.
 - **normal** - 400 seconds when usage data exists but has not changed enough to speed up.
 - **idle** - 600 seconds after repeated unchanged polls.
 
-After entering **urgent**, adaptive polling stays urgent until five consecutive unchanged polls no longer meet the urgent criteria.
+After entering **urgent**, any usage growth restarts its unchanged counter. It returns to **normal** after five consecutive unchanged polls and does not re-enter **urgent** until usage crosses a threshold again or session usage jumps by at least 5 percentage points.
 
 ## Dashboard
 
@@ -76,7 +76,7 @@ Alternatively, you can manually add the cards to any existing dashboard by refer
 
 ## Rate Limit
 
-I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing.
+I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing. When the API returns HTTP 429, the integration stops API requests for at least 600 seconds and honors a longer numeric `Retry-After` value.
 
 ## Development
 

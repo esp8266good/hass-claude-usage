@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,7 +16,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .adaptive_polling import NORMAL_INTERVAL, PollingProfile, choose_polling_profile
+from .adaptive_polling import (
+    NORMAL_INTERVAL,
+    PollingProfile,
+    choose_polling_profile,
+    rate_limit_interval,
+)
 from .const import (
     API_BETA_HEADER,
     CONF_ACCESS_TOKEN,
@@ -201,10 +207,18 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._idle_streak = 0
         self._polling_profile: PollingProfile | None = None
         self._urgent_idle_streak = 0
+        self._rate_limited_until = 0.0
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
         await self._ensure_valid_token()
+
+        rate_limit_remaining = math.ceil(self._rate_limited_until - time.monotonic())
+        if rate_limit_remaining > 0:
+            self.update_interval = timedelta(seconds=rate_limit_remaining)
+            raise UpdateFailed(
+                f"Usage API rate-limit cooldown has {rate_limit_remaining} seconds remaining"
+            )
 
         access_token = self.config_entry.data[CONF_ACCESS_TOKEN]
         headers = {
@@ -219,6 +233,13 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             if resp.status == 401:
                 raise ConfigEntryAuthFailed("Authentication failed - token may be invalid")
+            if resp.status == 429:
+                interval = rate_limit_interval(resp.headers.get("Retry-After"))
+                self._rate_limited_until = time.monotonic() + interval
+                self.update_interval = timedelta(seconds=interval)
+                raise UpdateFailed(
+                    f"Usage API rate limited; retrying no sooner than {interval} seconds"
+                )
             resp.raise_for_status()
             raw = await resp.json()
         except aiohttp.ClientError as err:

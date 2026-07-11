@@ -19,6 +19,7 @@ SPEC.loader.exec_module(adaptive_polling)
 
 PollingProfile = adaptive_polling.PollingProfile
 choose_polling_profile = adaptive_polling.choose_polling_profile
+rate_limit_interval = adaptive_polling.rate_limit_interval
 
 
 class AdaptivePollingTest(unittest.TestCase):
@@ -53,7 +54,7 @@ class AdaptivePollingTest(unittest.TestCase):
         self.assertEqual(result.idle_streak, 2)
 
     def test_high_usage_uses_urgent_profile_even_without_growth(self) -> None:
-        previous = {"session_usage_percent": 91.0, "week_usage_percent": 50.0}
+        previous = {"session_usage_percent": 89.0, "week_usage_percent": 50.0}
         current = {"session_usage_percent": 91.0, "week_usage_percent": 50.0}
 
         result = choose_polling_profile(current, previous, idle_streak=2)
@@ -93,6 +94,78 @@ class AdaptivePollingTest(unittest.TestCase):
         self.assertEqual(result.profile, PollingProfile.NORMAL)
         self.assertEqual(result.interval_seconds, 400)
         self.assertEqual(result.urgent_idle_streak, 0)
+
+    def test_urgent_profile_exits_after_five_unchanged_high_usage_polls(self) -> None:
+        usage = {"session_usage_percent": 91.0, "week_usage_percent": 50.0}
+        decision = choose_polling_profile(usage, None, idle_streak=0)
+
+        self.assertEqual(decision.profile, PollingProfile.URGENT)
+
+        for expected_streak in range(1, 5):
+            decision = choose_polling_profile(
+                usage,
+                usage,
+                decision.idle_streak,
+                decision.profile,
+                decision.urgent_idle_streak,
+            )
+            self.assertEqual(decision.profile, PollingProfile.URGENT)
+            self.assertEqual(decision.urgent_idle_streak, expected_streak)
+
+        decision = choose_polling_profile(
+            usage,
+            usage,
+            decision.idle_streak,
+            decision.profile,
+            decision.urgent_idle_streak,
+        )
+        self.assertEqual(decision.profile, PollingProfile.NORMAL)
+        self.assertEqual(decision.interval_seconds, 400)
+
+        decision = choose_polling_profile(
+            usage,
+            usage,
+            decision.idle_streak,
+            decision.profile,
+            decision.urgent_idle_streak,
+        )
+        self.assertEqual(decision.profile, PollingProfile.NORMAL)
+
+    def test_growth_resets_urgent_unchanged_counter(self) -> None:
+        previous = {"session_usage_percent": 91.0}
+        current = {"session_usage_percent": 92.0}
+
+        result = choose_polling_profile(
+            current,
+            previous,
+            idle_streak=0,
+            previous_profile=PollingProfile.URGENT,
+            urgent_idle_streak=4,
+        )
+
+        self.assertEqual(result.profile, PollingProfile.URGENT)
+        self.assertEqual(result.urgent_idle_streak, 0)
+
+    def test_high_usage_does_not_reenter_urgent_without_a_new_threshold_crossing(self) -> None:
+        usage = {"session_usage_percent": 91.0}
+
+        result = choose_polling_profile(
+            usage,
+            usage,
+            idle_streak=1,
+            previous_profile=PollingProfile.NORMAL,
+        )
+
+        self.assertEqual(result.profile, PollingProfile.NORMAL)
+
+    def test_rate_limit_uses_at_least_idle_interval(self) -> None:
+        self.assertEqual(rate_limit_interval(None), 600)
+        self.assertEqual(rate_limit_interval("120"), 600)
+        self.assertEqual(rate_limit_interval("900"), 900)
+        self.assertEqual(rate_limit_interval("invalid"), 600)
+
+    def test_rate_limit_respects_longer_retry_after(self) -> None:
+        self.assertEqual(rate_limit_interval("14400"), 14400)
 
 
 if __name__ == "__main__":
