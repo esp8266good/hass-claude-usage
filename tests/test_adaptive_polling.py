@@ -60,7 +60,7 @@ class AdaptivePollingTest(unittest.TestCase):
         result = choose_polling_profile(current, previous, idle_streak=2)
 
         self.assertEqual(result.profile, PollingProfile.URGENT)
-        self.assertEqual(result.interval_seconds, 60)
+        self.assertEqual(result.interval_seconds, 90)
         self.assertEqual(result.idle_streak, 0)
 
     def test_previous_urgent_profile_stays_urgent_until_five_unchanged_polls(self) -> None:
@@ -76,7 +76,7 @@ class AdaptivePollingTest(unittest.TestCase):
         )
 
         self.assertEqual(result.profile, PollingProfile.URGENT)
-        self.assertEqual(result.interval_seconds, 60)
+        self.assertEqual(result.interval_seconds, 90)
         self.assertEqual(result.urgent_poll_count, 4)
 
     def test_previous_urgent_profile_returns_to_normal_after_five_unchanged_polls(self) -> None:

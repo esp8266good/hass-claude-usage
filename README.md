@@ -22,6 +22,7 @@ A custom Home Assistant integration that monitors your Claude (Anthropic) subscr
 ## Buttons
 
 - **Refresh Usage** - Manually request an immediate usage refresh.
+- **Clear Rate Limit Backoff** - Remove the saved cooldown before using **Refresh Usage** again.
 
 ## Installation
 
@@ -56,7 +57,7 @@ The integration uses Anthropic's OAuth flow:
 
 Adaptive polling uses these profiles:
 
-- **urgent** - 60 seconds when usage newly crosses a near-limit threshold, or session usage jumps by at least 5 percentage points.
+- **urgent** - 90 seconds when usage newly crosses a near-limit threshold, or session usage jumps by at least 5 percentage points.
 - **active** - 300 seconds when usage increased since the previous poll.
 - **normal** - 400 seconds when usage data exists but has not changed enough to speed up.
 - **idle** - 600 seconds after repeated unchanged polls.

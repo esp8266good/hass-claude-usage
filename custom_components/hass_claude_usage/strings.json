@@ -42,6 +42,9 @@
     "button": {
       "refresh_usage": {
         "name": "Refresh Usage"
+      },
+      "clear_rate_limit_backoff": {
+        "name": "Clear Rate Limit Backoff"
       }
     },
     "select": {

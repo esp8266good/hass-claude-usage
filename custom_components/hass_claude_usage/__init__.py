@@ -243,6 +243,19 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self.update_interval = timedelta(seconds=interval)
 
+    def clear_rate_limit_backoff(self) -> None:
+        """Clear the saved rate-limit cooldown without sending an API request."""
+        self._rate_limited_until = 0.0
+        self.hass.config_entries.async_update_entry(
+            self.config_entry,
+            data={
+                key: value
+                for key, value in self.config_entry.data.items()
+                if key != CONF_RATE_LIMITED_UNTIL
+            },
+        )
+        self.set_manual_polling_mode(self._manual_polling_mode)
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
         await self._ensure_valid_token()
