@@ -75,6 +75,11 @@ class ClaudeUsageClearBackoffButton(CoordinatorEntity[ClaudeUsageCoordinator], B
     _attr_name = "Clear Rate Limit Backoff"
     _attr_translation_key = "clear_rate_limit_backoff"
 
+    @property
+    def available(self) -> bool:
+        """Remain available so a failed coordinator can be unblocked."""
+        return True
+
     def __init__(
         self,
         coordinator: ClaudeUsageCoordinator,
