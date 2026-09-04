@@ -339,9 +339,7 @@ class ClaudeUsageOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_ADAPTIVE_POLLING, default=current_adaptive_polling
-                    ): bool,
+                    vol.Required(CONF_ADAPTIVE_POLLING, default=current_adaptive_polling): bool,
                     vol.Required(CONF_UPDATE_INTERVAL, default=current_interval): vol.All(
                         int, vol.Range(min=60, max=3600)
                     ),

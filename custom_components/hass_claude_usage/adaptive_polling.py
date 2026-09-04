@@ -86,9 +86,7 @@ def choose_polling_profile(
                 next_urgent_poll_count,
             )
 
-    elif _crossed_urgent_threshold(current, previous) or _has_large_growth(
-        current, previous
-    ):
+    elif _crossed_urgent_threshold(current, previous) or _has_large_growth(current, previous):
         return PollingDecision(PollingProfile.URGENT, URGENT_INTERVAL, 0, 1)
 
     if has_growth:
@@ -156,9 +154,7 @@ def _is_session_meter(key: str, data: dict[str, Any]) -> bool:
     return bucket.get("kind") == "session"
 
 
-def _crossed_urgent_threshold(
-    current: dict[str, Any], previous: dict[str, Any] | None
-) -> bool:
+def _crossed_urgent_threshold(current: dict[str, Any], previous: dict[str, Any] | None) -> bool:
     """Return True when a meter newly reaches its urgent threshold.
 
     The first poll of a coordinator has no previous snapshot, so nothing has

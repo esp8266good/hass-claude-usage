@@ -3,7 +3,6 @@ import sys
 import unittest
 from pathlib import Path
 
-
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
     / "custom_components"
@@ -201,9 +200,7 @@ class FirstPollTest(unittest.TestCase):
         second = {"session_usage_percent": 98.0}
 
         baseline = choose_polling_profile(first, None, idle_streak=0)
-        decision = choose_polling_profile(
-            second, first, baseline.idle_streak, baseline.profile
-        )
+        decision = choose_polling_profile(second, first, baseline.idle_streak, baseline.profile)
 
         self.assertEqual(decision.profile, PollingProfile.URGENT)
 
@@ -225,24 +222,18 @@ class LimitsBucketTest(unittest.TestCase):
         }
 
     def test_bucket_growth_uses_active_profile(self) -> None:
-        decision = choose_polling_profile(
-            self._payload(41.0), self._payload(40.0), idle_streak=0
-        )
+        decision = choose_polling_profile(self._payload(41.0), self._payload(40.0), idle_streak=0)
 
         self.assertEqual(decision.profile, PollingProfile.ACTIVE)
 
     def test_bucket_crossing_threshold_uses_urgent_profile(self) -> None:
-        decision = choose_polling_profile(
-            self._payload(96.0), self._payload(94.0), idle_streak=0
-        )
+        decision = choose_polling_profile(self._payload(96.0), self._payload(94.0), idle_streak=0)
 
         self.assertEqual(decision.profile, PollingProfile.URGENT)
         self.assertEqual(decision.interval_seconds, 90)
 
     def test_unchanged_buckets_do_not_speed_up(self) -> None:
-        decision = choose_polling_profile(
-            self._payload(40.0), self._payload(40.0), idle_streak=0
-        )
+        decision = choose_polling_profile(self._payload(40.0), self._payload(40.0), idle_streak=0)
 
         self.assertEqual(decision.profile, PollingProfile.NORMAL)
 

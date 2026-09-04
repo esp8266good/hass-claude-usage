@@ -9,9 +9,7 @@ import json
 import unittest
 from pathlib import Path
 
-COMPONENT_DIR = (
-    Path(__file__).resolve().parents[1] / "custom_components" / "hass_claude_usage"
-)
+COMPONENT_DIR = Path(__file__).resolve().parents[1] / "custom_components" / "hass_claude_usage"
 STRINGS = json.loads((COMPONENT_DIR / "strings.json").read_text())
 EN = json.loads((COMPONENT_DIR / "translations" / "en.json").read_text())
 

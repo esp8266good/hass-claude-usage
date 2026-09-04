@@ -182,9 +182,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClaudeUsageConfigEntry)
 async def _async_update_listener(hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> None:
     """Re-apply the polling interval after a config entry update."""
     coordinator: ClaudeUsageCoordinator = entry.runtime_data
-    coordinator.set_manual_polling_mode(
-        entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE)
-    )
+    coordinator.set_manual_polling_mode(entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE))
 
 
 class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -211,9 +209,7 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._polling_profile: PollingProfile | None = None
         self._urgent_poll_count = 0
         self._rate_limited_until = entry.data.get(CONF_RATE_LIMITED_UNTIL, 0.0)
-        self._manual_polling_mode = entry.options.get(
-            CONF_POLLING_MODE, DEFAULT_POLLING_MODE
-        )
+        self._manual_polling_mode = entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE)
 
     @property
     def manual_polling_mode(self) -> str:
@@ -239,17 +235,11 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if cooldown_remaining > 0:
             self.update_interval = timedelta(seconds=cooldown_remaining)
         elif self._manual_polling_mode in MANUAL_INTERVALS:
-            self.update_interval = timedelta(
-                seconds=MANUAL_INTERVALS[self._manual_polling_mode]
-            )
-        elif self.config_entry.options.get(
-            CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING
-        ):
+            self.update_interval = timedelta(seconds=MANUAL_INTERVALS[self._manual_polling_mode])
+        elif self.config_entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
             self.update_interval = timedelta(seconds=NORMAL_INTERVAL)
         else:
-            interval = self.config_entry.options.get(
-                CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
-            )
+            interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
             self.update_interval = timedelta(seconds=interval)
 
     def clear_rate_limit_backoff(self) -> None:

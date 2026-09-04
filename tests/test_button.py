@@ -6,12 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-
 MODULE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "custom_components"
-    / "hass_claude_usage"
-    / "button.py"
+    Path(__file__).resolve().parents[1] / "custom_components" / "hass_claude_usage" / "button.py"
 )
 
 
