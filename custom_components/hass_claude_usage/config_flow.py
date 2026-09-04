@@ -323,7 +323,10 @@ class ClaudeUsageOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            # async_create_entry replaces entry.options wholesale, so merge:
+            # polling_mode is owned by the Polling Speed select and is not on
+            # this form. Without the merge, opening this form once resets it.
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
 
         current_interval = self.config_entry.options.get(
             CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
