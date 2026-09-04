@@ -56,10 +56,13 @@ def load_button_module():
     const_module.CONF_ACCOUNT_NAME = "account_name"
     const_module.CONF_SUBSCRIPTION_LEVEL = "subscription_level"
     const_module.DOMAIN = "hass_claude_usage"
+    entity_module = types.ModuleType("hass_claude_usage.entity")
+    entity_module.build_device_info = lambda entry: {}
 
     modules = {
         "hass_claude_usage": package,
         "hass_claude_usage.const": const_module,
+        "hass_claude_usage.entity": entity_module,
         "homeassistant.components.button": button_module,
         "homeassistant.core": core_module,
         "homeassistant.helpers.device_registry": device_module,

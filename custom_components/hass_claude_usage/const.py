@@ -78,6 +78,6 @@ SENSOR_DEFINITIONS = [
         None,
     ),
     ("polling_mode", "Polling Mode", None, "mdi:calendar-sync", None),
-    ("polling_interval", "Polling Interval", "s", "mdi:timer-cog", None),
+    ("polling_interval", "Polling Interval", "s", "mdi:timer-cog", "duration"),
     ("api_error", "API Error", "errors", "mdi:alert-circle", None),
 ]
