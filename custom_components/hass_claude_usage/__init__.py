@@ -180,18 +180,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClaudeUsageConfigEntry)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> None:
-    """Handle options update."""
+    """Re-apply the polling interval after a config entry update."""
     coordinator: ClaudeUsageCoordinator = entry.runtime_data
     coordinator.set_manual_polling_mode(
         entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE)
     )
-    if coordinator.manual_polling_mode != DEFAULT_POLLING_MODE:
-        return
-    if entry.options.get(CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING):
-        interval = NORMAL_INTERVAL
-    else:
-        interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
-    coordinator.update_interval = timedelta(seconds=interval)
 
 
 class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -232,8 +225,23 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if mode != DEFAULT_POLLING_MODE and mode not in MANUAL_INTERVALS:
             mode = DEFAULT_POLLING_MODE
         self._manual_polling_mode = mode
-        if mode in MANUAL_INTERVALS:
-            self.update_interval = timedelta(seconds=MANUAL_INTERVALS[mode])
+        self._apply_polling_interval()
+
+    def _apply_polling_interval(self) -> None:
+        """Set the coordinator interval from the current mode and cooldown.
+
+        An active rate-limit cooldown outranks every mode. Recording a 429
+        writes the config entry, which fires the update listener; without this
+        guard the listener would reset the interval back to the normal one and
+        spend a wake-up that can only be refused.
+        """
+        cooldown_remaining = math.ceil(self._rate_limited_until - time.time())
+        if cooldown_remaining > 0:
+            self.update_interval = timedelta(seconds=cooldown_remaining)
+        elif self._manual_polling_mode in MANUAL_INTERVALS:
+            self.update_interval = timedelta(
+                seconds=MANUAL_INTERVALS[self._manual_polling_mode]
+            )
         elif self.config_entry.options.get(
             CONF_ADAPTIVE_POLLING, DEFAULT_ADAPTIVE_POLLING
         ):
@@ -259,14 +267,17 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
-        await self._ensure_valid_token()
-
+        # Check the cooldown before refreshing the token: during a cooldown the
+        # entry can fail setup repeatedly (ConfigEntryNotReady retries), and
+        # there is no reason for each of those to touch the token endpoint.
         rate_limit_remaining = math.ceil(self._rate_limited_until - time.time())
         if rate_limit_remaining > 0:
             self.update_interval = timedelta(seconds=rate_limit_remaining)
             raise UpdateFailed(
                 f"Usage API rate-limit cooldown has {rate_limit_remaining} seconds remaining"
             )
+
+        await self._ensure_valid_token()
 
         access_token = self.config_entry.data[CONF_ACCESS_TOKEN]
         headers = {
