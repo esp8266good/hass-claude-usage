@@ -64,6 +64,10 @@ Adaptive polling uses these profiles:
 
 Each automatic **urgent** burst is strictly limited to five polls, even when other usage values continue to grow. It then changes to **active** if usage is still growing or **normal** if usage is unchanged. A later threshold crossing or session jump can start a new urgent burst.
 
+Every meter feeds these decisions, including the per-bucket sensors from the API's `limits[]` array. That matters because the flat weekly fields are null on current accounts, so the buckets are the only live weekly signal.
+
+The first poll after a restart only records a baseline and always uses **normal**. There is no previous reading to compare against, so an account sitting still at 92% would otherwise spend an urgent burst learning nothing; if usage really is climbing, the second poll picks it up.
+
 ## Dashboard
 
 A pre-built dashboard is included in the `dashboards/` directory. To use it:

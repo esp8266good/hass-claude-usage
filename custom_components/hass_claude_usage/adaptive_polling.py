@@ -41,12 +41,23 @@ URGENT_THRESHOLDS = {
     "extra_usage_percent": 90,
 }
 
+# The payload's limits[] buckets are keyed by kind rather than by a fixed
+# name, so thresholds are picked per kind. New kinds fall back to 95.
+LIMIT_PREFIX = "limit:"
+LIMIT_KIND_THRESHOLDS = {
+    "session": 90,
+    "weekly_all": 95,
+    "weekly_scoped": 95,
+}
+DEFAULT_LIMIT_THRESHOLD = 95
+
 URGENT_INTERVAL = 90
 ACTIVE_INTERVAL = 300
 NORMAL_INTERVAL = 400
 IDLE_INTERVAL = 600
 IDLE_STREAK_THRESHOLD = 6
 URGENT_POLL_LIMIT = 5
+LARGE_GROWTH_DELTA = 5
 RATE_LIMIT_DEFAULT_INTERVAL = 3600
 
 MANUAL_INTERVALS = {
@@ -99,31 +110,90 @@ def rate_limit_interval(retry_after: str | None) -> int:
     return max(requested_interval, RATE_LIMIT_DEFAULT_INTERVAL)
 
 
+def _usage_percents(data: dict[str, Any]) -> dict[str, float]:
+    """Flatten every tracked meter of one poll into {key: percent}.
+
+    Two sources feed this. The flat keys are the original schema; the
+    limits[] buckets are the per-scope meters added in v9. On current
+    accounts the flat seven_day_* keys are null placeholders, so without the
+    buckets the weekly signal would be missing entirely and adaptive polling
+    would only ever see the session meter move.
+    """
+    percents: dict[str, float] = {}
+
+    for key in USAGE_KEYS:
+        value = _as_float(data.get(key))
+        if value is not None:
+            percents[key] = value
+
+    for bucket_key, bucket in (data.get("limits") or {}).items():
+        if not isinstance(bucket, dict):
+            continue
+        value = _as_float(bucket.get("percent"))
+        if value is not None:
+            percents[f"{LIMIT_PREFIX}{bucket_key}"] = value
+
+    return percents
+
+
+def _threshold_for(key: str, data: dict[str, Any]) -> int | None:
+    """Return the urgent threshold for one meter, or None if it has none."""
+    if key in URGENT_THRESHOLDS:
+        return URGENT_THRESHOLDS[key]
+    if key.startswith(LIMIT_PREFIX):
+        bucket = (data.get("limits") or {}).get(key[len(LIMIT_PREFIX) :]) or {}
+        return LIMIT_KIND_THRESHOLDS.get(bucket.get("kind"), DEFAULT_LIMIT_THRESHOLD)
+    return None
+
+
+def _is_session_meter(key: str, data: dict[str, Any]) -> bool:
+    """Return True when a meter tracks the 5-hour session window."""
+    if key == "session_usage_percent":
+        return True
+    if not key.startswith(LIMIT_PREFIX):
+        return False
+    bucket = (data.get("limits") or {}).get(key[len(LIMIT_PREFIX) :]) or {}
+    return bucket.get("kind") == "session"
+
+
 def _crossed_urgent_threshold(
     current: dict[str, Any], previous: dict[str, Any] | None
 ) -> bool:
-    """Return True when an urgent threshold is newly reached."""
-    for key, threshold in URGENT_THRESHOLDS.items():
-        current_value = _as_float(current.get(key))
-        if current_value is None or current_value < threshold:
+    """Return True when a meter newly reaches its urgent threshold.
+
+    The first poll of a coordinator has no previous snapshot, so nothing has
+    crossed anything — it only establishes the baseline. Firing urgent there
+    would spend a five-poll burst on an account that may have been sitting
+    still at 92% for hours.
+    """
+    if previous is None:
+        return False
+
+    previous_percents = _usage_percents(previous)
+    for key, value in _usage_percents(current).items():
+        threshold = _threshold_for(key, current)
+        if threshold is None or value < threshold:
             continue
-        if previous is None:
-            return True
-        previous_value = _as_float(previous.get(key))
+        previous_value = previous_percents.get(key)
+        # A bucket that appears already above its threshold is new information.
         if previous_value is None or previous_value < threshold:
             return True
     return False
 
 
 def _has_large_growth(current: dict[str, Any], previous: dict[str, Any] | None) -> bool:
-    """Return True when session usage jumps enough to poll urgently."""
+    """Return True when a session meter jumps enough to poll urgently."""
     if previous is None:
         return False
-    current_session = _as_float(current.get("session_usage_percent"))
-    previous_session = _as_float(previous.get("session_usage_percent"))
-    if current_session is None or previous_session is None:
-        return False
-    return current_session - previous_session >= 5
+
+    previous_percents = _usage_percents(previous)
+    for key, value in _usage_percents(current).items():
+        if not _is_session_meter(key, current):
+            continue
+        previous_value = previous_percents.get(key)
+        if previous_value is not None and value - previous_value >= LARGE_GROWTH_DELTA:
+            return True
+    return False
 
 
 def _has_usage_growth(current: dict[str, Any], previous: dict[str, Any] | None) -> bool:
@@ -131,12 +201,10 @@ def _has_usage_growth(current: dict[str, Any], previous: dict[str, Any] | None) 
     if previous is None:
         return False
 
-    for key in USAGE_KEYS:
-        current_value = _as_float(current.get(key))
-        previous_value = _as_float(previous.get(key))
-        if current_value is None or previous_value is None:
-            continue
-        if current_value > previous_value:
+    previous_percents = _usage_percents(previous)
+    for key, value in _usage_percents(current).items():
+        previous_value = previous_percents.get(key)
+        if previous_value is not None and value > previous_value:
             return True
     return False
 
