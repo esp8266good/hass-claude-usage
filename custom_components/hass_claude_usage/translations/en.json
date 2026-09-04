@@ -57,6 +57,17 @@
           "idle": "Idle (600 seconds)"
         }
       }
+    },
+    "sensor": {
+      "polling_mode": {
+        "state": {
+          "fixed": "Fixed",
+          "idle": "Idle",
+          "normal": "Normal",
+          "active": "Active",
+          "urgent": "Urgent"
+        }
+      }
     }
   }
 }

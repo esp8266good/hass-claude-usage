@@ -11,15 +11,27 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import ClaudeUsageConfigEntry, ClaudeUsageCoordinator
+from .adaptive_polling import PollingProfile
 from .const import SENSOR_DEFINITIONS
 from .entity import build_device_info
 
 _LOGGER = logging.getLogger(__name__)
+
+# These describe how the integration is polling, not the account's usage, so
+# they belong under the device's diagnostics rather than beside the meters.
+DIAGNOSTIC_KEYS = frozenset({"polling_mode", "polling_interval"})
+
+# Enum sensors need their full state list up front. "fixed" is the mode
+# reported when adaptive polling is switched off; the rest are the profiles.
+ENUM_SENSOR_OPTIONS = {
+    "polling_mode": ["fixed", *(profile.value for profile in PollingProfile)],
+}
 
 
 async def async_setup_entry(
@@ -84,6 +96,12 @@ class ClaudeUsageSensor(CoordinatorEntity[ClaudeUsageCoordinator], SensorEntity)
             self._attr_device_class = SensorDeviceClass(device_class)
         if not self._is_timestamp and unit is not None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
+        if key in DIAGNOSTIC_KEYS:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        enum_options = ENUM_SENSOR_OPTIONS.get(key)
+        if enum_options is not None:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = enum_options
 
         self._attr_device_info = build_device_info(entry)
 

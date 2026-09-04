@@ -20,6 +20,8 @@ A custom Home Assistant integration that monitors your Claude (Anthropic) subscr
 - **Polling Mode** - Current polling profile (`fixed`, `normal`, `active`, `urgent`, or `idle`)
 - **Polling Interval** - Current polling interval in seconds
 
+Polling Mode and Polling Interval describe the integration rather than the account, so they are diagnostic entities and sit under the device's diagnostics section instead of beside the usage meters.
+
 ## Buttons
 
 - **Refresh Usage** - Manually request an immediate usage refresh.
