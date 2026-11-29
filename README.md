@@ -51,6 +51,11 @@ The integration uses Anthropic's OAuth flow:
 3. After authorizing, you'll be redirected to a page with an authorization code
 4. Copy the code and paste it into the Home Assistant config flow
 
+The integration asks for a token that lasts one year, so each account needs this
+browser login about once a year. Entries set up with an older version hold a
+short-lived token; open the entry and choose **Reconfigure** to swap it for a
+one-year token.
+
 ## Options
 
 - **Adaptive polling** - Automatically changes the polling interval based on recent usage. Enabled by default.

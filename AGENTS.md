@@ -154,6 +154,24 @@ challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 **Implementation:** Refresh 60 seconds before expiry to avoid race conditions.
 
+### One-Year Tokens
+
+**Discovery (2026-11-29):** The authorization-code exchange accepts an
+`expires_in` field, the same one `claude setup-token` sends. Sending
+`"expires_in": 31536000` with the `user:profile` scope returns a token with
+`expires_in: 31536000` plus a refresh token, and that token reads
+`/api/oauth/usage` (HTTP 200).
+
+**Decision:** Always request a one-year token at code exchange
+(`OAUTH_TOKEN_LIFETIME`). Refresh stays as the fallback for when the year runs out.
+
+**Rejected alternative:** Accepting the token printed by `claude setup-token`.
+It carries only `user:inference`, so the usage and profile endpoints answer 403
+`oauth_scope_insufficient`. Its usage can be read from the
+`anthropic-ratelimit-unified-5h-*` / `-7d-*` headers of a Messages reply, but
+that means sending a real model request on the subscription every poll from
+outside Claude Code, and it loses the Sonnet, extra-usage and `limits[]` data.
+
 ## Design Decisions
 
 ### Config Flow UX
@@ -212,7 +230,7 @@ challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 1. **Manual OAuth Flow:** Users must copy/paste authorization code (see Config Flow UX above)
 
-2. **No Token Keep-Alive:** Anthropic tokens expire after prolonged inactivity regardless of refresh attempts. Users may need to re-authenticate after weeks of inactivity.
+2. **Yearly Re-login:** Tokens are requested with a one-year lifetime (see One-Year Tokens above). Entries created before that hold short-lived tokens and need one Reconfigure to switch.
 
 3. **Rate Limiting:** The `/api/oauth/usage` endpoint rate limits are undocumented. Conservative 300s default prevents issues.
 
