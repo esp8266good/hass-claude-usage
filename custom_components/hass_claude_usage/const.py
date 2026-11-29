@@ -8,6 +8,9 @@ OAUTH_AUTHORIZE_URL = "https://claude.ai/oauth/authorize"
 OAUTH_TOKEN_URL = "https://console.anthropic.com/v1/oauth/token"
 OAUTH_REDIRECT_URI = "https://console.anthropic.com/oauth/code/callback"
 OAUTH_SCOPES = "user:profile"
+# Requested at code exchange, as `claude setup-token` does. The token endpoint
+# honours it for user:profile, so an entry runs a year without a re-login.
+OAUTH_TOKEN_LIFETIME = 365 * 24 * 60 * 60  # seconds
 
 # API
 USAGE_API_URL = "https://api.anthropic.com/api/oauth/usage"

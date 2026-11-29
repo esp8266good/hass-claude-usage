@@ -40,6 +40,7 @@ from .const import (
     OAUTH_CLIENT_ID,
     OAUTH_REDIRECT_URI,
     OAUTH_SCOPES,
+    OAUTH_TOKEN_LIFETIME,
     OAUTH_TOKEN_URL,
     PROFILE_API_URL,
 )
@@ -157,6 +158,7 @@ class ClaudeUsageConfigFlow(ConfigFlow, domain=DOMAIN):
             "client_id": OAUTH_CLIENT_ID,
             "redirect_uri": OAUTH_REDIRECT_URI,
             "code_verifier": self._pkce_verifier,
+            "expires_in": OAUTH_TOKEN_LIFETIME,
         }
 
         try:

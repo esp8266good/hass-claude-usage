@@ -24,3 +24,12 @@ def test_config_flow_uses_oauth_scopes_constant():
     assert '"scope": OAUTH_SCOPES' in source
     assert "org:create_api_key" not in source
     assert "user:inference" not in source
+
+
+def test_code_exchange_asks_for_a_one_year_token():
+    # Without expires_in the token lasts hours and every refresh hiccup forces a
+    # browser login; the token endpoint grants a year for the user:profile scope.
+    const = _load_const()
+    assert const.OAUTH_TOKEN_LIFETIME == 365 * 24 * 60 * 60
+    source = (COMPONENT_DIR / "config_flow.py").read_text()
+    assert '"expires_in": OAUTH_TOKEN_LIFETIME' in source
