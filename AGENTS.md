@@ -399,6 +399,17 @@ This project uses **major version numbering only** (1, 2, 3...). No semver.
 
 ## Version History
 
+### v12 (2026-12-12, fork esp8266good/hass-claude-usage)
+- Maintained as a fork from here on; upstream v11 had not answered our PRs
+- Took upstream v11's `promo_credits[]` sensors (its shared device_info refactor was already here)
+- Rate-limit cooldowns end on their own. The old Clear Rate Limit Backoff button
+  only set `update_interval`, which HA does not apply to an already scheduled
+  refresh, so nothing polled until the old cooldown ended or a reload. It is gone;
+  Refresh Usage stays pressable and tries once even inside a cooldown
+- A restart inside a saved cooldown now loads the entry instead of failing setup
+- `tests/ha/` drives the real HA coordinator (needs a Python 3.14 venv with
+  `pytest-homeassistant-custom-component`; command in the test file docstring)
+
 ### v2 (2026-02-06)
 - Renamed "Weekly Usage" to "Week Usage"
 - Fixed manifest URLs to point to correct repository

@@ -31,7 +31,7 @@ Polling Mode and Polling Interval describe the integration rather than the accou
 
 ### HACS (recommended)
 
-1. Search for "Claude Usage" in HACS and install it
+1. In HACS, open the three-dot menu → **Custom repositories**, add `https://github.com/esp8266good/hass-claude-usage` as an **Integration**, then install "Claude Usage" from it (the default HACS listing is the upstream `trickv` repository, which lacks the changes in this fork)
 2. Restart Home Assistant
 3. Go to Settings → Devices & Services → Add Integration → "Claude Usage"
 4. Follow the instructions
