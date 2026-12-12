@@ -25,8 +25,7 @@ Polling Mode and Polling Interval describe the integration rather than the accou
 
 ## Buttons
 
-- **Refresh Usage** - Manually request an immediate usage refresh.
-- **Clear Rate Limit Backoff** - Remove the saved cooldown before using **Refresh Usage** again.
+- **Refresh Usage** - Poll now. It works during a rate-limit cooldown too: it sends one request, and if that is refused again a new cooldown starts.
 
 ## Installation
 
@@ -90,7 +89,7 @@ Alternatively, you can manually add the cards to any existing dashboard by refer
 
 ## Rate Limit
 
-I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing. When the API returns HTTP 429, the integration stops API requests for at least one hour, honors a longer numeric `Retry-After` value, and preserves the cooldown across Home Assistant restarts.
+I have found Anthropic rate limits the usage API when you hit it too fast; usually a couple of dozen bursts in a minute is enough. The backoff time is around 24 hours, during which you won't be able to see your usage here, in Claude Code, or on https://claude.ai. Adaptive polling is enabled by default to reduce unnecessary requests while still polling faster when usage is changing. When the API returns HTTP 429, the integration stops API requests for at least one hour, honors a longer numeric `Retry-After` value, and preserves the cooldown across Home Assistant restarts. Polling resumes on its own when the cooldown ends; nothing needs clearing or reloading. A restart during a cooldown still loads the integration (sensors read unavailable until the cooldown ends), so **Refresh Usage** is always there to try early.
 
 ## Development
 

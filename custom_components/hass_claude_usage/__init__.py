@@ -164,7 +164,13 @@ async def _refresh_token_for_migration(
 async def async_setup_entry(hass: HomeAssistant, entry: ClaudeUsageConfigEntry) -> bool:
     """Set up Claude Usage from a config entry."""
     coordinator = ClaudeUsageCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    if coordinator.rate_limit_remaining() > 0:
+        # Load anyway so the entities and the Refresh button exist; the first
+        # scheduled poll lands when the saved cooldown ends.
+        coordinator.last_update_success = False
+        coordinator.update_interval = timedelta(seconds=coordinator.rate_limit_remaining())
+    else:
+        await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -209,6 +215,7 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._polling_profile: PollingProfile | None = None
         self._urgent_poll_count = 0
         self._rate_limited_until = entry.data.get(CONF_RATE_LIMITED_UNTIL, 0.0)
+        self._bypass_cooldown = False
         self._manual_polling_mode = entry.options.get(CONF_POLLING_MODE, DEFAULT_POLLING_MODE)
 
     @property
@@ -231,7 +238,7 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         guard the listener would reset the interval back to the normal one and
         spend a wake-up that can only be refused.
         """
-        cooldown_remaining = math.ceil(self._rate_limited_until - time.time())
+        cooldown_remaining = self.rate_limit_remaining()
         if cooldown_remaining > 0:
             self.update_interval = timedelta(seconds=cooldown_remaining)
         elif self._manual_polling_mode in MANUAL_INTERVALS:
@@ -242,8 +249,23 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
             self.update_interval = timedelta(seconds=interval)
 
-    def clear_rate_limit_backoff(self) -> None:
-        """Clear the saved rate-limit cooldown without sending an API request."""
+    def rate_limit_remaining(self) -> int:
+        """Return the seconds left in the rate-limit cooldown, 0 if none."""
+        return max(0, math.ceil(self._rate_limited_until - time.time()))
+
+    async def async_refresh_now(self) -> None:
+        """Poll now on the user's request, even inside a cooldown.
+
+        A 429 here just starts a new cooldown. The debouncer still drops
+        presses that come faster than its cooldown.
+        """
+        self._bypass_cooldown = True
+        await self.async_request_refresh()
+
+    def _end_rate_limit(self) -> None:
+        """Forget a cooldown once a request has succeeded."""
+        if CONF_RATE_LIMITED_UNTIL not in self.config_entry.data:
+            return
         self._rate_limited_until = 0.0
         self.hass.config_entries.async_update_entry(
             self.config_entry,
@@ -253,15 +275,14 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if key != CONF_RATE_LIMITED_UNTIL
             },
         )
-        self.set_manual_polling_mode(self._manual_polling_mode)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch usage data from the API."""
-        # Check the cooldown before refreshing the token: during a cooldown the
-        # entry can fail setup repeatedly (ConfigEntryNotReady retries), and
-        # there is no reason for each of those to touch the token endpoint.
-        rate_limit_remaining = math.ceil(self._rate_limited_until - time.time())
-        if rate_limit_remaining > 0:
+        # Check the cooldown before refreshing the token: there is no reason to
+        # touch the token endpoint for a poll that will not be sent.
+        bypass, self._bypass_cooldown = self._bypass_cooldown, False
+        rate_limit_remaining = self.rate_limit_remaining()
+        if rate_limit_remaining > 0 and not bypass:
             self.update_interval = timedelta(seconds=rate_limit_remaining)
             raise UpdateFailed(
                 f"Usage API rate-limit cooldown has {rate_limit_remaining} seconds remaining"
@@ -301,6 +322,7 @@ class ClaudeUsageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Error fetching usage data: {err}") from err
 
+        self._end_rate_limit()
         data = _parse_usage(raw)
         self._update_polling_interval(data)
         return data

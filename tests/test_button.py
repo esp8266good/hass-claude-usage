@@ -44,6 +44,8 @@ def load_button_module():
     device_module = types.ModuleType("homeassistant.helpers.device_registry")
     device_module.DeviceEntryType = SimpleNamespace(SERVICE="service")
     device_module.DeviceInfo = lambda **kwargs: kwargs
+    helpers_module = types.ModuleType("homeassistant.helpers")
+    helpers_module.entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
     entity_platform_module = types.ModuleType("homeassistant.helpers.entity_platform")
     entity_platform_module.AddEntitiesCallback = object
     coordinator_module = types.ModuleType("homeassistant.helpers.update_coordinator")
@@ -61,6 +63,7 @@ def load_button_module():
         "hass_claude_usage.entity": entity_module,
         "homeassistant.components.button": button_module,
         "homeassistant.core": core_module,
+        "homeassistant.helpers": helpers_module,
         "homeassistant.helpers.device_registry": device_module,
         "homeassistant.helpers.entity_platform": entity_platform_module,
         "homeassistant.helpers.update_coordinator": coordinator_module,
@@ -74,11 +77,11 @@ def load_button_module():
     return module
 
 
-class ClearBackoffButtonTest(unittest.TestCase):
-    def test_clear_backoff_button_remains_available_after_api_error(self) -> None:
+class RefreshButtonTest(unittest.TestCase):
+    def test_refresh_button_remains_available_after_api_error(self) -> None:
         button_module = load_button_module()
-        button = button_module.ClaudeUsageClearBackoffButton.__new__(
-            button_module.ClaudeUsageClearBackoffButton
+        button = button_module.ClaudeUsageRefreshButton.__new__(
+            button_module.ClaudeUsageRefreshButton
         )
         button.coordinator = SimpleNamespace(last_update_success=False)
 
