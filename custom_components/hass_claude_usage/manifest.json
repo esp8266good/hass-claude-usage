@@ -1,13 +1,13 @@
 {
   "domain": "hass_claude_usage",
   "name": "Claude Usage",
-  "codeowners": ["@trickv"],
+  "codeowners": ["@esp8266good"],
   "config_flow": true,
-  "documentation": "https://github.com/trickv/hass-claude-usage",
+  "documentation": "https://github.com/esp8266good/hass-claude-usage",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/trickv/hass-claude-usage/issues",
+  "issue_tracker": "https://github.com/esp8266good/hass-claude-usage/issues",
   "requirements": [],
   "single_config_entry": false,
-  "version": "10"
+  "version": "12"
 }
